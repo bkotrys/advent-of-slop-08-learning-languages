@@ -1,26 +1,33 @@
 # Twenty-six hands
 
-A page for learning the manual alphabet of American Sign Language (ASL): the 26 handshapes that fingerspell names and words. [Open the page](https://bkotrys.github.io/advent-of-slop-08-learning-languages/).
+A 3D hand that fingerspells in American Sign Language (ASL), and a camera check for your own hand. [Open the page](https://bkotrys.github.io/advent-of-slop-08-learning-languages/).
 
-Made for Day 8, "Learning languages", of [Advent of AI Slop](https://advent-of-slop.quesma.com). It has three sections:
+Made for Day 8, "Learning languages", of [Advent of AI Slop](https://advent-of-slop.quesma.com). It has three modes:
 
-- **Spell.** Type a word or a name and watch it fingerspelled at 0.5 to 4 letters a second. Select a hand to hold it on the stage. The address keeps the word, so a copied link opens the same word.
-- **Alphabet.** The chart of all 26 letters. Each letter has a note on how to form it, a way to remember it, and the letters it is easy to mix up with. The letter keys and the arrow keys move through the chart.
-- **Practice.** "Name the letter" shows one hand and asks for its letter. It starts with three letters and brings in two more when the letters in play are known. "Read the word" fingerspells a word without captions and asks what it was, with words of three to six letters. Progress stays in the local storage of the browser.
+- **Watch.** Type a word. The hand spells it at 0.5 to 4 letters a second, with the slide for a double letter and the movement of J and Z. Drag the hand to turn it, or select "Signer's side" to see it from behind, as the person who signs sees it. The A to Z row holds one letter. The address keeps the word, so a copied link opens the same word.
+- **Sign.** Turn on the camera and make each letter of the word. The page tracks 21 points of your hand, compares the shape with the letter, and goes to the next letter when the shape holds for 0.35 seconds. The hand on the page is mirrored in this mode, so that it matches the camera picture. The tracking runs in the browser and no picture leaves the page.
+- **Quiz.** The hand spells a word of three to six letters and does not show it. Type what you read.
 
-The drawings show a right hand as the person watching sees it. The notes on each letter were written for this page and have not been reviewed by a signer.
+## Limits
+
+- The alphabet is the ASL one. Other sign languages, such as Polish Sign Language (PJM), have other alphabets.
+- The handshapes were set by eye against two public-domain charts. A signer has not reviewed them.
+- The camera check is approximate. It was measured on 18 photos of real hands from the photo chart, against shapes taken from the 3D hand only. The right letter was accepted for all 18. For 10 of them (B, C, I, L, O, R, U, V, W, Y) no other letter was accepted. For the closed-hand letters A, E, M, N, S and T the check also accepts other letters of that group, and for X it also accepts A, T and Z. The other eight letters were not measured, because the chart shows them from the side or the tracker did not find the hand.
 
 ## How it was made
 
-Claude Code used Claude Fable 5.2, TypeScript and Vite, with no framework. The 26 drawings are kept as SVG paths in `src/hands.ts` and placed once in a hidden sprite, so that every hand on the page is a reference that takes its color from the text around it. Practice picks letters by how well each one is known: a right answer raises a letter by one step of four, a wrong answer lowers it by two.
+Claude Code used Claude Fable 5.2, TypeScript and Vite, with three.js for the hand and MediaPipe Hand Landmarker for the tracking. Each letter is a set of joint angles in `src/shapes.ts`, applied to the 25 joints of the hand model. For the camera check, the 21 tracked points are measured in a frame fixed to the palm and compared with stored shapes of each letter (`src/templates.json`), and rules on the index and middle fingertips separate U, V, R, K and D. The stored shapes come from tracking the 3D hand from seven sides and from 18 photos of the chart. `lab.html` is the bench that renders the handshapes and writes these shapes. It is not part of the published page.
 
-The built page was tested in headless Chromium at desktop and phone sizes: the speller, the chart, both exercises, shared addresses, reduced motion and keyboard input.
+The built page was tested in headless Chromium at desktop and phone sizes: 39 checks of spelling, typing, shared addresses, the quiz, reduced motion and the message shown without WebGL, and 9 checks of the Sign mode with a fake camera that played photos of real hands (W, A, V, Y) and pictures of the 3D hand (H, O, L, D).
 
-The local Claude Code usage record from Day 8 setup through browser testing totaled 5,500,010 tokens, including 5,228,835 cached input tokens and 104,051 output tokens.
+The first version of this page used line drawings. It is in the history of the repository. The local Claude Code usage record for both versions, through the final browser tests, totaled 23,346,478 tokens, including 22,558,516 cached input tokens and 300,245 output tokens.
 
 ## Sources
 
-- The hand drawings are the 26 files from [Sign language A.svg](https://commons.wikimedia.org/wiki/File:Sign_language_A.svg) to Sign language Z.svg in [Category:ASL letters](https://commons.wikimedia.org/wiki/Category:ASL_letters) on Wikimedia Commons. They come from [WPClipart](https://www.wpclipart.com/sign_language/American_ABCs/index.html), were edited by Paul Sherman, and are in the public domain.
+- The hand model is the right hand of the [generic-hand profile](https://github.com/immersive-web/webxr-input-profiles/tree/main/packages/assets/profiles/generic-hand) from WebXR Input Profiles, MIT License, Copyright 2019 Amazon. The license is in `src/assets/hand.glb.LICENSE.md`.
+- The hand tracking is [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) by Google, Apache License 2.0: the `@mediapipe/tasks-vision` package and the model file `hand_landmarker.task`.
+- The handshapes were set against [ABC pict just hands.png](https://commons.wikimedia.org/wiki/File:ABC_pict_just_hands.png), a photo chart on Wikimedia Commons, and the drawings [Sign language A.svg](https://commons.wikimedia.org/wiki/File:Sign_language_A.svg) to Sign language Z.svg from [WPClipart](https://www.wpclipart.com/sign_language/American_ABCs/index.html). Both are in the public domain. The pictures are not on the page. The tracked points of 18 hands of the photo chart are among the stored shapes.
+- [three.js](https://threejs.org) draws the hand, MIT License.
 - [Fraunces](https://fontsource.org/fonts/fraunces) and [DM Sans](https://fontsource.org/fonts/dm-sans) are bundled locally under the SIL Open Font License 1.1.
 - The four colors are those of the Advent of AI Slop badge. The badge and the deployment workflow come from the [Advent of AI Slop template](https://github.com/QuesmaOrg/advent-of-slop-template).
 - [1200 × 630 browser screenshot](./public/preview.png).

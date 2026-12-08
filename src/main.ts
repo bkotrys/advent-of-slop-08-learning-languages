@@ -4,86 +4,407 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-700.css';
 import './style.css';
 
-import { alphabetPanel } from './alphabet';
-import { el, installSprite } from './hand';
-import type { Panel } from './panel';
-import { practicePanel } from './practice';
-import { spellPanel } from './spell';
+import type { Sighting, Watcher } from './camera';
+import { HandScene } from './scene';
+import { LETTERS, WORDS } from './shapes';
+import { reducedMotion, Speller } from './speller';
 
-const app = document.querySelector<HTMLElement>('#app');
-if (app === null) throw new Error('Missing #app in index.html');
+type Mode = 'watch' | 'sign' | 'quiz';
 
-installSprite();
-
-interface Tab {
-  id: string;
-  button: HTMLButtonElement;
-  panel: Panel;
+function $<T extends HTMLElement = HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`Missing #${id} in index.html`);
+  return found as T;
 }
 
-let current: Tab | undefined;
+const app = $('app');
+const stage = $('stage');
+const letterOut = $('letter');
+const input = $<HTMLInputElement>('word');
+const echo = $('echo');
+const note = $('note');
+const keys = $('keys');
+const play = $<HTMLButtonElement>('play');
+const speed = $<HTMLInputElement>('speed');
+const flip = $<HTMLButtonElement>('flip');
+const act = $<HTMLButtonElement>('act');
+const cam = $('cam');
+const video = $<HTMLVideoElement>('video');
+const trace = $<HTMLCanvasElement>('trace');
+const meter = $('meter');
+const like = $('like');
+const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('.modes button')];
 
-/** Keeps the address in step with what is on the page, so that it can be shared. */
-function sync(): void {
-  if (current) history.replaceState(null, '', `#${current.panel.hash()}`);
+/** Keeps the letters A to Z and single spaces, in capitals. */
+function clean(value: string): string {
+  return value
+    .normalize('NFD')
+    .toUpperCase()
+    .replace(/[^A-Z ]+/g, '')
+    .replace(/ +/g, ' ')
+    .trimStart()
+    .slice(0, input.maxLength);
 }
 
-const tabs: Tab[] = (
-  [
-    ['spell', 'Spell', spellPanel],
-    ['alphabet', 'Alphabet', alphabetPanel],
-    ['practice', 'Practice', practicePanel],
-  ] as const
-).map(([id, label, make]) => {
-  const panel = make(() => current?.id === id && sync());
-  const button = el('button.tab', { type: 'button', id: `tab-${id}`, 'aria-controls': `panel-${id}` }, label);
-  panel.root.id = `panel-${id}`;
-  panel.root.setAttribute('aria-labelledby', button.id);
-  panel.root.hidden = true;
-  return { id, button, panel };
+/** Rewrites the field to what `clean` keeps, and leaves the caret where it was. */
+function tidy(): string {
+  const value = clean(input.value);
+  if (value !== input.value) {
+    const caret = clean(input.value.slice(0, input.selectionStart ?? input.value.length)).length;
+    input.value = value;
+    input.setSelectionRange(caret, caret);
+  }
+  return value;
+}
+
+let scene: HandScene;
+try {
+  scene = await HandScene.create(stage);
+} catch (error) {
+  app.dataset.mode = 'off';
+  note.textContent = 'This page needs WebGL to show the hand.';
+  throw error;
+}
+scene.still = reducedMotion.matches;
+
+let mode: Mode = 'watch';
+/** The word of Watch and Sign. */
+let text = 'HELLO';
+/** Which letter of the word is on the hand, or -1. */
+let shown = -1;
+/** The letter that is on the hand, or ''. */
+let face = '';
+let auto = 0;
+
+const quiz = { word: '', streak: 0, asking: false };
+const sign = { index: 0, since: 0, seen: 0, lost: false, watcher: null as Watcher | null, starting: false };
+let eye: typeof import('./camera') | undefined;
+
+const spelled = (): string => (mode === 'quiz' ? quiz.word : text.trimEnd());
+
+const speller = new Speller(scene, {
+  step(index) {
+    shown = index;
+    face = index >= 0 ? (spelled()[index] ?? '') : '';
+    paint();
+  },
+  state(playing) {
+    play.classList.toggle('playing', playing);
+    play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  },
+  end() {
+    // Do not leave the last letter of a quiz word on the hand.
+    if (mode === 'quiz' && quiz.asking) speller.hold(null);
+  },
 });
 
-function activate(tab: Tab, arg = ''): void {
-  if (current && current !== tab) current.panel.close();
-  current = tab;
-  for (const other of tabs) {
-    const selected = other === tab;
-    other.button.setAttribute('aria-current', String(selected));
-    other.panel.root.hidden = !selected;
-  }
-  tab.panel.open(arg);
-  sync();
+for (const letter of LETTERS) {
+  const key = document.createElement('button');
+  key.type = 'button';
+  key.textContent = letter;
+  key.addEventListener('click', () => hold(letter));
+  keys.append(key);
 }
 
-/** Opens what the address names: #spell=HELLO, #alphabet=K, #practice=words. */
-function route(): void {
-  const raw = location.hash.slice(1);
-  const cut = raw.indexOf('=');
-  const id = cut < 0 ? raw : raw.slice(0, cut);
-  let arg = '';
+/** Shows what is on the hand: the big letter, the letter of the word, the key. */
+function paint(): void {
+  const hidden = mode === 'quiz' && quiz.asking;
+  letterOut.textContent = hidden ? '' : face;
+  [...keys.children].forEach((key) => key.classList.toggle('on', !hidden && key.textContent === face));
+  echo.parentElement?.style.setProperty('--n', String(Math.max(6, input.value.length)));
+  echo.replaceChildren(
+    ...[...input.value].map((char, index) => {
+      const span = document.createElement('span');
+      span.textContent = char === ' ' ? ' ' : char;
+      if (mode === 'sign') span.className = index < sign.index ? 'done' : index === sign.index ? 'on' : '';
+      else if (!hidden && index === shown) span.className = 'on';
+      return span;
+    }),
+  );
+}
+
+function hold(letter: string): void {
+  window.clearTimeout(auto);
+  speller.hold(letter);
+  face = letter;
+  paint();
+}
+
+function setText(next: string, thenPlay: boolean): void {
+  text = next;
+  if (input.value !== next) input.value = next;
+  const word = next.trim();
+  history.replaceState(null, '', word ? `#spell=${encodeURIComponent(word)}` : location.pathname + location.search);
+  window.clearTimeout(auto);
+  if (mode === 'sign') {
+    signStart();
+    return;
+  }
+  speller.load(next.trimEnd());
+  if (thenPlay && word && !reducedMotion.matches) auto = window.setTimeout(() => speller.play(), 500);
+  paint();
+}
+
+// Quiz: the hand spells a word that is not shown.
+
+function quizNext(): void {
+  window.clearTimeout(auto);
+  const length = 3 + Math.min(3, Math.floor(quiz.streak / 3));
+  const pool = (WORDS[length] ?? []).filter((word) => word !== quiz.word);
+  quiz.word = pool[Math.floor(Math.random() * pool.length)] ?? 'HAND';
+  quiz.asking = true;
+  input.value = '';
+  speller.rate = Number(speed.value);
+  speller.load(quiz.word, false);
+  note.textContent = quiz.streak ? `${quiz.streak} in a row` : 'Which word is this?';
+  act.hidden = true;
+  if (!reducedMotion.matches) auto = window.setTimeout(() => speller.play(), 600);
+  if (matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
+  paint();
+}
+
+function quizAnswer(): void {
+  if (!quiz.asking) {
+    quizNext();
+    return;
+  }
+  const guess = clean(input.value).trim();
+  if (!guess) return;
+  window.clearTimeout(auto);
+  speller.stop();
+  quiz.asking = false;
+  if (guess === quiz.word) {
+    quiz.streak += 1;
+    note.textContent = `Yes, ${quiz.word}.`;
+    speller.load(quiz.word);
+    auto = window.setTimeout(quizNext, 1000);
+  } else {
+    quiz.streak = 0;
+    note.textContent = `It was ${quiz.word}. You typed ${guess}.`;
+    // Show it again, slowly, with its letters.
+    input.value = quiz.word;
+    speller.rate = Math.min(Number(speed.value), 1.5);
+    speller.load(quiz.word);
+    if (!reducedMotion.matches) speller.play();
+    act.textContent = 'Next word';
+    act.hidden = false;
+  }
+  paint();
+}
+
+// Sign: the visitor makes each letter of the word, and the camera checks it.
+
+function signStart(): void {
+  sign.index = [...text.trimEnd()].findIndex((char) => char !== ' ');
+  if (sign.index < 0) sign.index = 0;
+  signShow();
+}
+
+function signShow(message = ''): void {
+  const word = text.trimEnd();
+  const letter = word[sign.index];
+  sign.since = 0;
+  sign.lost = false;
+  speller.hold(letter ?? null);
+  face = letter ?? '';
+  note.textContent = message || (letter ? '' : word ? 'Done.' : '');
+  act.textContent = !sign.watcher ? 'Turn on camera' : letter ? 'Skip' : 'Again';
+  act.hidden = !word;
+  paint();
+}
+
+function signPass(): void {
+  const word = text.trimEnd();
+  let next = sign.index + 1;
+  while (word[next] === ' ') next += 1;
+  sign.index = next;
+  signShow();
+}
+
+function draw(sighting: Sighting | null): void {
+  const context = trace.getContext('2d');
+  if (!context || !eye) return;
+  if (trace.width !== video.videoWidth) {
+    trace.width = video.videoWidth;
+    trace.height = video.videoHeight;
+  }
+  context.clearRect(0, 0, trace.width, trace.height);
+  if (!sighting) return;
+  const at = (index: number): [number, number] => {
+    const point = sighting.points[index];
+    return point ? [point[0] * trace.width, point[1] * trace.height] : [0, 0];
+  };
+  context.lineWidth = Math.max(2, trace.width / 200);
+  context.lineCap = 'round';
+  context.strokeStyle = '#f6ecd6';
+  context.beginPath();
+  for (const [from, to] of eye.BONES) {
+    context.moveTo(...at(from));
+    context.lineTo(...at(to));
+  }
+  context.stroke();
+  context.fillStyle = '#e2ab2f';
+  for (let index = 0; index < sighting.points.length; index++) {
+    context.beginPath();
+    context.arc(...at(index), context.lineWidth * 1.2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+function sight(sighting: Sighting | null): void {
+  draw(sighting);
+  const target = text.trimEnd()[sign.index];
+  like.textContent = sighting?.like ?? '';
+  const now = performance.now();
+  if (sighting) sign.seen = now;
+  // Say so when there has been no hand in the picture for a moment.
+  const lost = target !== undefined && now - sign.seen > 900;
+  if (lost !== sign.lost) {
+    sign.lost = lost;
+    note.textContent = lost ? 'Show one hand to the camera.' : '';
+  }
+  if (!sighting || !target || !eye) {
+    meter.style.width = '0%';
+    sign.since = 0;
+    return;
+  }
+  meter.style.width = `${Math.round(eye.closeness(sighting, target) * 100)}%`;
+  if (!eye.shows(sighting, target)) {
+    sign.since = 0;
+    return;
+  }
+  // The shape has to hold for a moment, so that a hand passing through it does not count.
+  sign.since ||= now;
+  if (now - sign.since > 350) signPass();
+}
+
+async function cameraOn(): Promise<void> {
+  if (sign.watcher || sign.starting) return;
+  sign.starting = true;
+  act.disabled = true;
+  note.textContent = 'Starting the camera…';
+  let message = '';
   try {
-    arg = cut < 0 ? '' : decodeURIComponent(raw.slice(cut + 1));
+    eye = await import('./camera');
+    const watcher = await eye.Watcher.start(video);
+    if (mode === 'sign') {
+      sign.watcher = watcher;
+      sign.seen = performance.now();
+      watcher.onSight = sight;
+      cam.hidden = false;
+    } else {
+      watcher.stop();
+    }
   } catch {
-    // An address that does not decode opens the tab without its word.
+    message = 'The camera is not available.';
   }
-  const first = tabs[0];
-  const tab = tabs.find((candidate) => candidate.id === id) ?? first;
-  if (tab) activate(tab, arg);
+  sign.starting = false;
+  act.disabled = false;
+  if (mode === 'sign') signShow(message);
 }
 
-// Plain buttons, not ARIA tabs: the arrow keys belong to the open section, where they step through the letters.
-const tablist = el('nav.tabs', { 'aria-label': 'Sections' }, ...tabs.map((tab) => tab.button));
-for (const tab of tabs) tab.button.addEventListener('click', () => current !== tab && activate(tab));
-app.append(tablist, ...tabs.map((tab) => tab.panel.root));
+function cameraOff(): void {
+  sign.watcher?.stop();
+  sign.watcher = null;
+  cam.hidden = true;
+}
 
-// Keys typed anywhere but in a field go to the open section: letters answer a question or pick a letter.
-document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-  const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('input, textarea, select, advent-badge')) return;
-  if (event.key === 'Enter' && target?.closest('button, a')) return;
-  if (current?.panel.key(event)) event.preventDefault();
+function setMode(next: Mode): void {
+  if (mode === 'sign' && next !== 'sign') cameraOff();
+  mode = next;
+  app.dataset.mode = next;
+  for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === next));
+  window.clearTimeout(auto);
+  speller.stop();
+  speller.rate = Number(speed.value);
+  // In Sign the hand is a mirror: it shows the visitor's own right hand as the camera picture does.
+  scene.mirrored = next === 'sign';
+  if (next === 'sign') {
+    scene.look('watcher');
+    flip.setAttribute('aria-pressed', 'false');
+  }
+  note.textContent = '';
+  act.hidden = true;
+  input.placeholder = next === 'quiz' ? 'YOUR ANSWER' : 'TYPE A WORD';
+  input.setAttribute('aria-label', next === 'quiz' ? 'The word you read' : next === 'sign' ? 'Word to sign' : 'Word to spell');
+  if (next === 'quiz') {
+    quizNext();
+  } else {
+    input.value = text;
+    if (next === 'sign') signStart();
+    else speller.load(text.trimEnd());
+  }
+  paint();
+}
+
+for (const button of modeButtons) {
+  button.addEventListener('click', () => {
+    const next = button.dataset.mode as Mode;
+    if (next !== mode) setMode(next);
+  });
+}
+
+input.addEventListener('input', () => {
+  const value = tidy();
+  if (mode === 'quiz') paint();
+  else setText(value, true);
+});
+input.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  if (mode === 'quiz') quizAnswer();
+  else if (mode === 'watch') {
+    window.clearTimeout(auto);
+    speller.stop();
+    speller.play();
+  }
 });
 
+play.addEventListener('click', () => {
+  window.clearTimeout(auto);
+  if (mode === 'quiz') {
+    speller.stop();
+    speller.play();
+  } else {
+    speller.toggle();
+  }
+});
+speed.addEventListener('input', () => (speller.rate = Number(speed.value)));
+flip.addEventListener('click', () => {
+  const side = scene.side === 'watcher' ? 'signer' : 'watcher';
+  scene.look(side);
+  flip.setAttribute('aria-pressed', String(side === 'signer'));
+});
+act.addEventListener('click', () => {
+  if (mode === 'quiz') quizNext();
+  else if (mode !== 'sign') return;
+  else if (!sign.watcher) void cameraOn();
+  else if (text.trimEnd()[sign.index]) signPass();
+  else signStart();
+});
+
+// Outside the field, a letter key holds that letter and the space bar plays.
+document.addEventListener('keydown', (event) => {
+  if (mode !== 'watch' || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('input, button, summary, a, advent-badge')) return;
+  if (/^[a-z]$/i.test(event.key)) hold(event.key.toUpperCase());
+  else if (event.key === ' ') speller.toggle();
+  else return;
+  event.preventDefault();
+});
+
+reducedMotion.addEventListener('change', () => (scene.still = reducedMotion.matches));
+
+/** Opens the word that the address names: #spell=HELLO. */
+function route(): void {
+  let word = '';
+  try {
+    word = clean(decodeURIComponent(location.hash.replace(/^#(spell=)?/, '')));
+  } catch {
+    // An address that does not decode opens the page with its usual word.
+  }
+  if (mode !== 'watch') setMode('watch');
+  setText(word || text, true);
+}
 window.addEventListener('hashchange', route);
 route();

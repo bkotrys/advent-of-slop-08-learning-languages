@@ -2,19 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Twenty-six hands · Learn ASL fingerspelling</title>
     <meta
       name="description"
-      content="Learn the manual alphabet of American Sign Language: watch any word fingerspelled, study the 26 handshapes, and practice reading them."
+      content="A 3D hand fingerspells any word in American Sign Language. Turn it to see it from the signer's side, then sign the word to your camera and have each letter checked."
     />
-    <meta name="theme-color" content="#f6ecd6" />
+    <meta name="theme-color" content="#0a261d" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Twenty-six hands · Learn ASL fingerspelling" />
     <meta
       property="og:description"
-      content="Learn the manual alphabet of American Sign Language: watch any word fingerspelled, study the 26 handshapes, and practice reading them."
+      content="A 3D hand fingerspells any word in American Sign Language. Turn it to see it from the signer's side, then sign the word to your camera and have each letter checked."
     />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
@@ -25,34 +25,80 @@
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="8" name="Learning languages"></advent-badge>
-    <div class="page">
-      <header class="masthead">
-        <p class="kicker">American Sign Language · the manual alphabet</p>
+    <main class="app" id="app" data-mode="watch">
+      <header class="brand">
         <h1>Twenty-six hands</h1>
-        <p class="lede">
-          Fingerspelling writes a word in the air, one handshape for each letter. Signers use it for names, places and
-          words that have no sign of their own.
-        </p>
+        <p>ASL fingerspelling</p>
       </header>
-      <main id="app"></main>
-      <noscript><p class="lede">This page needs JavaScript to show the hands.</p></noscript>
-      <footer class="colophon">
-        <p>
-          The drawings show a right hand as the person watching sees it. J and Z are traced in the air, and the arrow
-          shows the path.
-        </p>
-        <p>
-          The alphabet is a small part of American Sign Language, which has its own grammar and vocabulary. Other sign
-          languages spell differently: British Sign Language uses two hands, and Polish Sign Language (PJM) has its own
-          one-handed alphabet. The notes on this page have not been reviewed by a signer.
-        </p>
-        <p class="credits">
-          Hand drawings: WPClipart, edited by Paul Sherman, public domain, from
-          <a href="https://commons.wikimedia.org/wiki/Category:ASL_letters">Wikimedia Commons</a>. Made for
-          <a href="https://advent-of-slop.quesma.com">Advent of AI Slop</a>, December 2026.
-          <a href="https://github.com/bkotrys/advent-of-slop-08-learning-languages">Source</a>.
-        </p>
-      </footer>
-    </div>
+
+      <div class="view">
+        <div class="stage" id="stage" role="img" aria-label="A hand that fingerspells. Drag to turn it."></div>
+        <p class="letter" id="letter" aria-hidden="true"></p>
+        <aside class="cam" id="cam" hidden>
+          <div class="cam-view">
+            <video id="video" playsinline muted></video>
+            <canvas id="trace"></canvas>
+            <p class="like" id="like" aria-hidden="true"></p>
+          </div>
+          <div class="meter" role="presentation"><i id="meter"></i></div>
+        </aside>
+      </div>
+
+      <section class="dock">
+        <div class="word">
+          <div class="echo" id="echo" aria-hidden="true"></div>
+          <input
+            id="word"
+            type="text"
+            maxlength="18"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            enterkeyhint="go"
+            placeholder="TYPE A WORD"
+            aria-label="Word to spell"
+          />
+        </div>
+        <p class="note" id="note" role="status"></p>
+        <div class="keys" id="keys" role="group" aria-label="Hold a letter"></div>
+        <div class="bar">
+          <div class="modes" role="group" aria-label="Mode">
+            <button type="button" data-mode="watch" aria-pressed="true">Watch</button>
+            <button type="button" data-mode="sign" aria-pressed="false">Sign</button>
+            <button type="button" data-mode="quiz" aria-pressed="false">Quiz</button>
+          </div>
+          <button type="button" class="round" id="play" aria-label="Play">
+            <svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
+            <svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" /></svg>
+          </button>
+          <label class="speed">
+            <span>Slow</span>
+            <input id="speed" type="range" min="0.5" max="4" step="0.5" value="1.5" aria-label="Speed, in letters a second" />
+            <span>Fast</span>
+          </label>
+          <button type="button" class="pill" id="flip" aria-pressed="false">Signer’s side</button>
+          <button type="button" class="pill go" id="act" hidden></button>
+          <details class="about">
+            <summary>About</summary>
+            <div>
+              <p>
+                The alphabet is the American one. Other sign languages, such as Polish PJM, spell differently. The
+                handshapes were set by eye from public-domain charts. A signer has not reviewed them.
+              </p>
+              <p>
+                The camera check runs in this browser with MediaPipe. No picture leaves the page. It is approximate,
+                and the fists A, E, M, N, S and T are close to each other.
+              </p>
+              <p>
+                Hand model: WebXR Input Profiles, MIT. Made for
+                <a href="https://advent-of-slop.quesma.com">Advent of AI Slop</a>, December 2026.
+                <a href="https://github.com/bkotrys/advent-of-slop-08-learning-languages">Source</a>.
+              </p>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+    <noscript><p style="padding: 4rem 1.5rem; color: #f6ecd6">This page needs JavaScript and WebGL to show the hand.</p></noscript>
   </body>
 </html>
