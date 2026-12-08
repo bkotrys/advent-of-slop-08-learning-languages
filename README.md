@@ -4,8 +4,8 @@ A 3D hand that fingerspells in American Sign Language (ASL), and a camera check 
 
 Made for Day 8, "Learning languages", of [Advent of AI Slop](https://advent-of-slop.quesma.com). It has three modes:
 
-- **Watch.** Type a word. The hand spells it at 0.5 to 4 letters a second, with the slide for a double letter and the movement of J and Z. Drag the hand to turn it, or select "Signer's side" to see it from behind, as the person who signs sees it. The A to Z row holds one letter. The address keeps the word, so a copied link opens the same word.
-- **Sign.** Turn on the camera and make each letter of the word. The page tracks 21 points of your hand, compares the shape with the letter, and goes to the next letter when the shape holds for 0.35 seconds. The hand on the page is mirrored in this mode, so that it matches the camera picture. The tracking runs in the browser and no picture leaves the page.
+- **Watch.** The arrows beside the word go through 65 words to learn: greetings, people, places, food, names and cities. You can also type a word of your own. The hand spells it at 0.5 to 4 letters a second, with the slide for a double letter and the movement of J and Z. Drag the hand to turn it, or select "Signer's side" to see it from behind, as the person who signs sees it. The A to Z row holds one letter. The address keeps the word, so a copied link opens the same word.
+- **Sign.** Turn on the camera and make each letter of the word. When the word is done, "Next word" goes to the next one of the 65. The page tracks 21 points of your hand, compares the shape with the letter, and goes to the next letter when the shape holds for 0.35 seconds. The hand on the page is mirrored in this mode, so that it matches the camera picture. The tracking runs in the browser and no picture leaves the page.
 - **Quiz.** The hand spells a word of three to six letters and does not show it. Type what you read.
 
 ## Limits
@@ -18,9 +18,9 @@ Made for Day 8, "Learning languages", of [Advent of AI Slop](https://advent-of-s
 
 Claude Code used Claude Fable 5.2, TypeScript and Vite, with three.js for the hand and MediaPipe Hand Landmarker for the tracking. Each letter is a set of joint angles in `src/shapes.ts`, applied to the 25 joints of the hand model. For the camera check, the 21 tracked points are measured in a frame fixed to the palm and compared with stored shapes of each letter (`src/templates.json`), and rules on the index and middle fingertips separate U, V, R, K and D. The stored shapes come from tracking the 3D hand from seven sides and from 18 photos of the chart. `lab.html` is the bench that renders the handshapes and writes these shapes. It is not part of the published page.
 
-The built page was tested in headless Chromium at desktop and phone sizes: 39 checks of spelling, typing, shared addresses, the quiz, reduced motion and the message shown without WebGL, and 9 checks of the Sign mode with a fake camera that played photos of real hands (W, A, V, Y) and pictures of the 3D hand (H, O, L, D).
+The built page was tested in headless Chromium at desktop and phone sizes: 54 checks of spelling, the word list, typing, shared addresses, the quiz, reduced motion and the message shown without WebGL, and 11 checks of the Sign mode with a fake camera that played photos of real hands (W, A, V, Y) and pictures of the 3D hand (H, O, L, D).
 
-The first version of this page used line drawings. It is in the history of the repository. The local Claude Code usage record for both versions, through the final browser tests, totaled 23,346,478 tokens, including 22,558,516 cached input tokens and 300,245 output tokens.
+The first version of this page used line drawings. It is in the history of the repository. The local Claude Code usage record for both versions, through the final browser tests, totaled 28,201,986 tokens, including 27,157,030 cached input tokens and 333,499 output tokens.
 
 ## Sources
 

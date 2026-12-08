@@ -123,6 +123,16 @@ export const MOVES: Record<string, { until: number; change: Partial<Shape> }[]> 
   ],
 };
 
+/**
+ * Words to learn, in the order that the arrows beside the word go through them: greetings, people, places and
+ * things, food, animals, the letters that are met least, everyday words, then names and places, which is what
+ * fingerspelling is mostly used for. Together they use all 26 letters.
+ */
+export const LEARN =
+  'HELLO|THANK YOU|PLEASE|SORRY|YES|NO|OK|NAME|FRIEND|FAMILY|MOTHER|FATHER|SISTER|BROTHER|BABY|HOME|SCHOOL|WORK|JOB|BANK|BUS|CAR|TAXI|EXIT|WATER|COFFEE|TEA|MILK|BREAD|APPLE|PIZZA|CAT|DOG|FOX|ZEBRA|JAZZ|QUIZ|QUEEN|JUMP|LOVE|HAPPY|GOOD|LEARN|SIGN|HAND|WORD|TODAY|MONDAY|FRIDAY|WINTER|SNOW|ADVENT|GIFT|STAR|MERRY|ANNA|JOHN|MARIA|ZOE|WARSAW|POLAND|PARIS|TEXAS|NEW YORK|GOODBYE'.split(
+    '|',
+  );
+
 /** Words for the quiz, by length. */
 export const WORDS: Record<number, string[]> = {
   3: 'CAT DOG SUN HAT CUP BOX KEY MAP PEN BUS ICE OWL FOX TEA SKY RED JOY ELF EGG ARM BED COW'.split(' '),

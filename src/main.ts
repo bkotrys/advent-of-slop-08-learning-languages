@@ -6,7 +6,7 @@ import './style.css';
 
 import type { Sighting, Watcher } from './camera';
 import { HandScene } from './scene';
-import { LETTERS, WORDS } from './shapes';
+import { LEARN, LETTERS, WORDS } from './shapes';
 import { reducedMotion, Speller } from './speller';
 
 type Mode = 'watch' | 'sign' | 'quiz';
@@ -70,6 +70,8 @@ scene.still = reducedMotion.matches;
 let mode: Mode = 'watch';
 /** The word of Watch and Sign. */
 let text = 'HELLO';
+/** Where the visitor is in the words to learn. */
+let place = 0;
 /** Which letter of the word is on the hand, or -1. */
 let shown = -1;
 /** The letter that is on the hand, or ''. */
@@ -134,6 +136,8 @@ function setText(next: string, thenPlay: boolean): void {
   text = next;
   if (input.value !== next) input.value = next;
   const word = next.trim();
+  const listed = LEARN.indexOf(word);
+  if (listed >= 0) place = listed;
   history.replaceState(null, '', word ? `#spell=${encodeURIComponent(word)}` : location.pathname + location.search);
   window.clearTimeout(auto);
   if (mode === 'sign') {
@@ -143,6 +147,13 @@ function setText(next: string, thenPlay: boolean): void {
   speller.load(next.trimEnd());
   if (thenPlay && word && !reducedMotion.matches) auto = window.setTimeout(() => speller.play(), 500);
   paint();
+}
+
+/** Goes to the next or the previous word to learn. */
+function step(by: 1 | -1): void {
+  // From a word of the visitor's own, "previous" goes back to the list where they left it.
+  if (by > 0 || LEARN.includes(text.trim())) place = (place + by + LEARN.length) % LEARN.length;
+  setText(LEARN[place] ?? 'HELLO', true);
 }
 
 // Quiz: the hand spells a word that is not shown.
@@ -208,7 +219,7 @@ function signShow(message = ''): void {
   speller.hold(letter ?? null);
   face = letter ?? '';
   note.textContent = message || (letter ? '' : word ? 'Done.' : '');
-  act.textContent = !sign.watcher ? 'Turn on camera' : letter ? 'Skip' : 'Again';
+  act.textContent = !sign.watcher ? 'Turn on camera' : letter ? 'Skip' : 'Next word';
   act.hidden = !word;
   paint();
 }
@@ -379,15 +390,20 @@ act.addEventListener('click', () => {
   else if (mode !== 'sign') return;
   else if (!sign.watcher) void cameraOn();
   else if (text.trimEnd()[sign.index]) signPass();
-  else signStart();
+  else step(1);
 });
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
 
-// Outside the field, a letter key holds that letter and the space bar plays.
+// Outside the field, the arrow keys change the word, a letter key holds that letter and the space bar plays.
 document.addEventListener('keydown', (event) => {
-  if (mode !== 'watch' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (mode === 'quiz' || event.ctrlKey || event.metaKey || event.altKey) return;
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest('input, button, summary, a, advent-badge')) return;
-  if (/^[a-z]$/i.test(event.key)) hold(event.key.toUpperCase());
+  if (event.key === 'ArrowRight') step(1);
+  else if (event.key === 'ArrowLeft') step(-1);
+  else if (mode !== 'watch') return;
+  else if (/^[a-z]$/i.test(event.key)) hold(event.key.toUpperCase());
   else if (event.key === ' ') speller.toggle();
   else return;
   event.preventDefault();
